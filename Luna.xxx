@@ -1,0 +1,526 @@
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+
+local player = Players.LocalPlayer
+
+local POS_1 = Vector3.new(-126.04707336425781, 7.589838027954102, 408.89300537109375)
+local POS_2 = Vector3.new(-19391.740234375, 188.1034393310547, -18095.3984375)
+
+local TARGET_AREA_NAME = "christmasGymCircle"
+local BOSS_NAME_HINT = "CookieCrusher"
+local PASSWORD = "ImpDlovio"
+
+local ATTACK_DELAY = 0.12
+local FOLLOW_OFFSET = Vector3.new(0, 0, 5)
+local HIT_DISTANCE = 8
+local BOSS_SEARCH_TIMEOUT = 10
+
+local DROP_THRESHOLD = 1.5
+local MAX_TILT_DEGREES = 35
+
+local CHAR_DROP_Y = 10
+
+local CRATE_TELEPORT_DELAY = 0.5
+local CRATE_E_PRESSES = 3
+local CRATE_E_INTERVAL = 0.25
+
+local enabled = false
+local unlocked = false
+local areaEntered = false
+local crateClaimedOnce = false
+local crateClaimedForDeath = false
+local deathCrateInProgress = false
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "AutoFarmMenu"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+local gioButton = Instance.new("TextButton")
+gioButton.Name = "GioCircle"
+gioButton.Size = UDim2.new(0, 56, 0, 56)
+gioButton.Position = UDim2.new(0.03, 0, 0.25, 0)
+gioButton.BackgroundColor3 = Color3.fromRGB(35, 35, 44)
+gioButton.Text = "Gio"
+gioButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+gioButton.Font = Enum.Font.GothamBold
+gioButton.TextSize = 15
+gioButton.Active = true
+gioButton.Draggable = true
+gioButton.Parent = screenGui
+
+local gioCorner = Instance.new("UICorner")
+gioCorner.CornerRadius = UDim.new(1, 0)
+gioCorner.Parent = gioButton
+
+local gioStroke = Instance.new("UIStroke")
+gioStroke.Color = Color3.fromRGB(95, 95, 120)
+gioStroke.Thickness = 2
+gioStroke.Parent = gioButton
+
+local lockFrame = Instance.new("Frame")
+lockFrame.Name = "LockFrame"
+lockFrame.Size = UDim2.new(0, 235, 0, 126)
+lockFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+lockFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
+lockFrame.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+lockFrame.BorderSizePixel = 0
+lockFrame.Active = true
+lockFrame.Draggable = true
+lockFrame.Visible = true
+lockFrame.Parent = screenGui
+
+local lockCorner = Instance.new("UICorner")
+lockCorner.CornerRadius = UDim.new(0, 10)
+lockCorner.Parent = lockFrame
+
+local lockTitle = Instance.new("TextLabel")
+lockTitle.Size = UDim2.new(1, -16, 0, 24)
+lockTitle.Position = UDim2.new(0, 8, 0, 6)
+lockTitle.BackgroundTransparency = 1
+lockTitle.Text = "Введите пароль"
+lockTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+lockTitle.Font = Enum.Font.GothamBold
+lockTitle.TextSize = 13
+lockTitle.TextXAlignment = Enum.TextXAlignment.Left
+lockTitle.Parent = lockFrame
+
+local passBox = Instance.new("TextBox")
+passBox.Size = UDim2.new(1, -16, 0, 32)
+passBox.Position = UDim2.new(0, 8, 0, 34)
+passBox.BackgroundColor3 = Color3.fromRGB(42, 42, 52)
+passBox.PlaceholderText = "Пароль..."
+passBox.Text = ""
+passBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+passBox.PlaceholderColor3 = Color3.fromRGB(150, 150, 165)
+passBox.Font = Enum.Font.Gotham
+passBox.TextSize = 13
+passBox.ClearTextOnFocus = false
+passBox.Parent = lockFrame
+
+local passCorner = Instance.new("UICorner")
+passCorner.CornerRadius = UDim.new(0, 6)
+passCorner.Parent = passBox
+
+local unlockButton = Instance.new("TextButton")
+unlockButton.Size = UDim2.new(1, -16, 0, 36)
+unlockButton.Position = UDim2.new(0, 8, 0, 76)
+unlockButton.BackgroundColor3 = Color3.fromRGB(55, 120, 210)
+unlockButton.Text = "ВОЙТИ"
+unlockButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+unlockButton.Font = Enum.Font.GothamBold
+unlockButton.TextSize = 13
+unlockButton.Parent = lockFrame
+
+local unlockCorner = Instance.new("UICorner")
+unlockCorner.CornerRadius = UDim.new(0, 8)
+unlockCorner.Parent = unlockButton
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = UDim2.new(0, 255, 0, 92)
+mainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+mainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.Visible = false
+mainFrame.Parent = screenGui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 10)
+corner.Parent = mainFrame
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, -16, 0, 28)
+titleLabel.Position = UDim2.new(0, 8, 0, 6)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "Christmas Auto Farm ImpDlovio"
+titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.TextSize = 13
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.Parent = mainFrame
+
+local toggleButton = Instance.new("TextButton")
+toggleButton.Size = UDim2.new(1, -16, 0, 42)
+toggleButton.Position = UDim2.new(0, 8, 0, 40)
+toggleButton.BackgroundColor3 = Color3.fromRGB(190, 45, 55)
+toggleButton.Text = "ВКЛЮЧИТЬ"
+toggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleButton.Font = Enum.Font.GothamBold
+toggleButton.TextSize = 14
+toggleButton.Parent = mainFrame
+
+local btnCorner = Instance.new("UICorner")
+btnCorner.CornerRadius = UDim.new(0, 8)
+btnCorner.Parent = toggleButton
+
+local function getCharacterAndRoot()
+	local char = player.Character or player.CharacterAdded:Wait()
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	local humanoid = char:FindFirstChildOfClass("Humanoid")
+	return char, hrp, humanoid
+end
+
+local function isCharacterDown()
+	local char = player.Character
+	if not char or not char.Parent then
+		return true
+	end
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	local humanoid = char:FindFirstChildOfClass("Humanoid")
+	if not hrp or not humanoid then
+		return true
+	end
+	if humanoid.Health <= 0 or humanoid:GetState() == Enum.HumanoidStateType.Dead then
+		return true
+	end
+	return false
+end
+
+local function hasCharacterDroppedByY(hrp, startCharY)
+	if not hrp or not startCharY then
+		return false
+	end
+	return (startCharY - hrp.Position.Y) >= CHAR_DROP_Y
+end
+
+local function equipPunchTool()
+	local char, _, humanoid = getCharacterAndRoot()
+	if not char or not humanoid or isCharacterDown() then return end
+
+	if char:FindFirstChildWhichIsA("Tool") then
+		return
+	end
+
+	local backpack = player:FindFirstChild("Backpack")
+	if not backpack then return end
+
+	for _, tool in ipairs(backpack:GetChildren()) do
+		if tool:IsA("Tool") then
+			local n = string.lower(tool.Name)
+			if string.find(n, "punch", 1, true)
+				or string.find(n, "fist", 1, true)
+				or string.find(n, "hand", 1, true)
+				or string.find(n, " удар", 1, true) then
+				pcall(function()
+					humanoid:EquipTool(tool)
+				end)
+				return
+			end
+		end
+	end
+
+	local firstTool = backpack:FindFirstChildWhichIsA("Tool")
+	if firstTool then
+		pcall(function()
+			humanoid:EquipTool(firstTool)
+		end)
+	end
+end
+
+local function teleportToPos(pos)
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if hrp then
+		pcall(function()
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.AssemblyAngularVelocity = Vector3.zero
+			hrp.CFrame = CFrame.new(pos + Vector3.new(0, 3, 0))
+		end)
+	end
+end
+
+local function travelToNewWorld()
+	local rEvents = ReplicatedStorage:FindFirstChild("rEvents")
+	local areaRemote = rEvents and rEvents:FindFirstChild("areaTravelRemote")
+	local areaCircles = workspace:FindFirstChild("areaCircles")
+	local circle = areaCircles and areaCircles:FindFirstChild(TARGET_AREA_NAME)
+
+	if areaRemote and circle then
+		pcall(function()
+			areaRemote:InvokeServer("travelToArea", circle)
+		end)
+	end
+end
+
+local function doPunch()
+	equipPunchTool()
+	local muscleEvent = player:FindFirstChild("muscleEvent")
+	if muscleEvent then
+		pcall(function()
+			muscleEvent:FireServer("punch", "rightHand")
+		end)
+	end
+end
+
+local function getPartCFrame(obj)
+	if not obj or not obj.Parent then
+		return nil
+	end
+	if obj:IsA("BasePart") then
+		return obj.CFrame
+	elseif obj:IsA("Model") then
+		if obj.PrimaryPart then
+			return obj.PrimaryPart.CFrame
+		end
+		local hrp = obj:FindFirstChild("HumanoidRootPart")
+		if hrp and hrp:IsA("BasePart") then
+			return hrp.CFrame
+		end
+		local part = obj:FindFirstChildWhichIsA("BasePart", true)
+		if part then
+			return part.CFrame
+		end
+	end
+	return nil
+end
+
+local function getBossHumanoid(bossObj)
+	if not bossObj then return nil end
+	if bossObj:IsA("Model") then
+		return bossObj:FindFirstChildOfClass("Humanoid")
+	end
+	local model = bossObj:FindFirstAncestorOfClass("Model")
+	return model and model:FindFirstChildOfClass("Humanoid") or nil
+end
+
+local function isBossStillStanding(bossObj, startY)
+	if not bossObj or not bossObj.Parent or not bossObj:IsDescendantOf(workspace) then
+		return false
+	end
+
+	local bossHumanoid = getBossHumanoid(bossObj)
+	if bossHumanoid then
+		local state = bossHumanoid:GetState()
+		if bossHumanoid.Health <= 0
+			or state == Enum.HumanoidStateType.Dead
+			or state == Enum.HumanoidStateType.FallingDown
+			or state == Enum.HumanoidStateType.Ragdoll then
+			return false
+		end
+	end
+
+	local cf = getPartCFrame(bossObj)
+	if not cf then
+		return false
+	end
+
+	if startY and (startY - cf.Position.Y) >= DROP_THRESHOLD then
+		return false
+	end
+
+	local dot = math.clamp(cf.UpVector:Dot(Vector3.yAxis), -1, 1)
+	local tiltDeg = math.deg(math.acos(dot))
+	if tiltDeg >= MAX_TILT_DEGREES then
+		return false
+	end
+
+	return true
+end
+
+local function findBoss()
+	local lowerHint = string.lower(BOSS_NAME_HINT)
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		if obj:IsA("Model") or obj:IsA("BasePart") then
+			local n = string.lower(obj.Name)
+			if (lowerHint ~= "" and string.find(n, lowerHint, 1, true))
+				or string.find(n, "cookiecrusher", 1, true)
+				or (string.find(n, "cookie", 1, true) and string.find(n, "boss", 1, true)) then
+				local cf = getPartCFrame(obj)
+				if cf and isBossStillStanding(obj, cf.Position.Y) then
+					return obj
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local function pressKeyEOnce()
+	pcall(function()
+		VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+		task.wait(0.08)
+		VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+	end)
+end
+
+local function claimCrateNearPos2()
+	teleportToPos(POS_2)
+	task.wait(CRATE_TELEPORT_DELAY)
+	for _ = 1, CRATE_E_PRESSES do
+		if not enabled then break end
+		pressKeyEOnce()
+		task.wait(CRATE_E_INTERVAL)
+	end
+end
+
+local function handleCharacterDownCrate()
+	if not enabled or crateClaimedForDeath or deathCrateInProgress then
+		return
+	end
+	deathCrateInProgress = true
+	crateClaimedForDeath = true
+	areaEntered = false
+
+	claimCrateNearPos2()
+	task.wait(0.8)
+
+	deathCrateInProgress = false
+end
+
+local function hookCharacter(char)
+	crateClaimedForDeath = false
+	areaEntered = false
+
+	local humanoid = char:WaitForChild("Humanoid", 10)
+	if humanoid then
+		humanoid.Died:Connect(function()
+			task.spawn(handleCharacterDownCrate)
+		end)
+		humanoid:GetPropertyChangedSignal("Health"):Connect(function()
+			if humanoid.Health <= 0 then
+				task.spawn(handleCharacterDownCrate)
+			end
+		end)
+	end
+end
+
+if player.Character then
+	task.spawn(hookCharacter, player.Character)
+end
+player.CharacterAdded:Connect(function(char)
+	task.spawn(hookCharacter, char)
+end)
+
+local function checkPassword()
+	if passBox.Text == PASSWORD then
+		unlocked = true
+		lockFrame.Visible = false
+		mainFrame.Visible = true
+		lockTitle.Text = "Введите пароль"
+		lockTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+	else
+		lockTitle.Text = "Неверный пароль"
+		lockTitle.TextColor3 = Color3.fromRGB(235, 75, 85)
+	end
+end
+
+gioButton.MouseButton1Click:Connect(function()
+	if not unlocked then
+		lockFrame.Visible = not lockFrame.Visible
+	else
+		mainFrame.Visible = not mainFrame.Visible
+	end
+end)
+
+unlockButton.MouseButton1Click:Connect(checkPassword)
+passBox.FocusLost:Connect(function(enterPressed)
+	if enterPressed then
+		checkPassword()
+	end
+end)
+
+toggleButton.MouseButton1Click:Connect(function()
+	enabled = not enabled
+	if enabled then
+		toggleButton.Text = "ВЫКЛЮЧИТЬ"
+		toggleButton.BackgroundColor3 = Color3.fromRGB(45, 165, 85)
+		crateClaimedOnce = false
+	else
+		toggleButton.Text = "ВКЛЮЧИТЬ"
+		toggleButton.BackgroundColor3 = Color3.fromRGB(190, 45, 55)
+	end
+end)
+
+task.spawn(function()
+	while true do
+		if enabled then
+			if isCharacterDown() then
+				handleCharacterDownCrate()
+				task.wait(0.5)
+				continue
+			end
+
+			if not areaEntered then
+				teleportToPos(POS_1)
+				task.wait(0.6)
+				if not enabled then continue end
+
+				travelToNewWorld()
+				areaEntered = true
+				task.wait(1.5)
+				if not enabled then continue end
+			end
+
+			local boss = findBoss()
+			local searchStart = os.clock()
+			while enabled and not boss and not isCharacterDown() and (os.clock() - searchStart < BOSS_SEARCH_TIMEOUT) do
+				boss = findBoss()
+				task.wait(0.3)
+			end
+
+			if isCharacterDown() then
+				handleCharacterDownCrate()
+				task.wait(0.5)
+				continue
+			end
+
+			if enabled and boss then
+				crateClaimedOnce = false
+				local startCF = getPartCFrame(boss)
+				local startBossY = startCF and startCF.Position.Y or nil
+				local _, startHrp = getCharacterAndRoot()
+				local startCharY = startHrp and startHrp.Position.Y or nil
+				local charDroppedByY = false
+
+				while enabled and not isCharacterDown() and isBossStillStanding(boss, startBossY) do
+					local _, hrp = getCharacterAndRoot()
+					local bossCF = getPartCFrame(boss)
+					if hrp and hasCharacterDroppedByY(hrp, startCharY) then
+						charDroppedByY = true
+						break
+					end
+					if hrp and bossCF and isBossStillStanding(boss, startBossY) then
+						local standPos = bossCF.Position + FOLLOW_OFFSET
+						hrp.AssemblyLinearVelocity = Vector3.zero
+						hrp.CFrame = CFrame.lookAt(standPos, Vector3.new(bossCF.Position.X, standPos.Y, bossCF.Position.Z))
+						if (hrp.Position - bossCF.Position).Magnitude <= HIT_DISTANCE then
+							doPunch()
+						end
+					end
+					task.wait(ATTACK_DELAY)
+				end
+
+				local _, hrp = getCharacterAndRoot()
+				if hrp then
+					hrp.AssemblyLinearVelocity = Vector3.zero
+					hrp.AssemblyAngularVelocity = Vector3.zero
+				end
+
+				if isCharacterDown() then
+					handleCharacterDownCrate()
+					task.wait(0.5)
+					continue
+				end
+
+				if enabled and not crateClaimedOnce then
+					claimCrateNearPos2()
+					crateClaimedOnce = true
+					if charDroppedByY then
+						areaEntered = false
+					end
+					task.wait(1.0)
+				end
+			end
+
+			if not enabled then continue end
+			task.wait(0.5)
+		else
+			task.wait(0.2)
+		end
+	end
+end)
